@@ -1,0 +1,17 @@
+{
+  "name": "bluesky-timer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test.mjs", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "4.153.0" },
+  "cloudflare": {
+    "bindings": {
+      "BSKY_HANDLE": { "description": "Blueskyのハンドル。例: `example.bsky.social`（@は不要）" },
+      "BSKY_APP_PASSWORD": { "description": "Blueskyの設定で作った**アプリパスワード**（`xxxx-xxxx-xxxx-xxxx`の形）。普段のパスワードは入れないでください" },
+      "ADMIN_PASSWORD": { "description": "この投稿ページに入るための、新しいパスワード。**24文字以上**。ほかで使っていないものを、スマホのパスワード管理アプリで作って保存してください" },
+      "DB": { "description": "下書きと予約の保存場所（自動で作られます）" },
+      "IMG": { "description": "画像の一時保存場所（自動で作られます）" }
+    }
+  }
+}
