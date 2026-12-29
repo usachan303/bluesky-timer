@@ -2,7 +2,7 @@
 
 スマホだけで使える、自分専用のBluesky予約投稿ページです。承認した投稿だけが、決めた日時に自動で出ます。スマホの電源が切れていても投稿されます。
 
-> いまは公開前の確認中です。下のボタンでの設置は、まだ試していません。
+> 下のボタンでの設置は、いまスマホで確認しているところです。
 
 ## できること
 
@@ -24,7 +24,7 @@
 
 ## 置き方
 
-DEPLOY_BUTTON_HERE
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/usachan303/bluesky-timer)
 
 1. ボタンを押して、GitHubとCloudflareにログインします
 2. 画面に出てくる `BSKY_HANDLE`、`BSKY_APP_PASSWORD`、`ADMIN_PASSWORD` を入れます
@@ -47,3 +47,7 @@ DEPLOY_BUTTON_HERE
 ## 注意
 
 ご自身の責任で使ってください。Bluesky、Cloudflare、GitHubの公式アプリではありません。料金や無料枠は変わることがあるので、公式ページで確認してください。
+
+## ライセンス
+
+MIT License。自由に使えますが、動作の保証はありません。
