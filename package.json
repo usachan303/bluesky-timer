@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test test.mjs", "deploy": "wrangler deploy" },
-  "devDependencies": { "wrangler": "4.153.0" },
+  "devDependencies": { "wrangler": "4.177.0" },
   "cloudflare": {
     "bindings": {
       "BSKY_HANDLE": { "description": "Blueskyのハンドル。例: `example.bsky.social`（@は不要）" },
