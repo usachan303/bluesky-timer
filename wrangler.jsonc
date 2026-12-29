@@ -6,6 +6,7 @@
   "preview_urls": false,
   "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": false },
-  "d1_databases": [{ "binding": "DB", "database_name": "bluesky-timer" }],
-  "kv_namespaces": [{ "binding": "IMG" }]
+  // The ids are placeholders: the Deploy to Cloudflare button creates the real ones and writes them here.
+  "d1_databases": [{ "binding": "DB", "database_name": "bluesky-timer", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "kv_namespaces": [{ "binding": "IMG", "id": "00000000000000000000000000000000" }]
 }

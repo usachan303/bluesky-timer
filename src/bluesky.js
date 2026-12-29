@@ -24,7 +24,8 @@ export function splitText(text, limit = MAX_TEXT) {
     cut ||= limit;
     const part = rest.slice(0, cut).join("").trim();
     if (part) out.push(part);
-    rest = [...seg.segment(rest.slice(cut).join("").trim())].map((s) => s.segment);
+    while (cut < rest.length && !rest[cut].trim()) cut++;
+    rest = rest.slice(cut);
   }
   if (rest.length) out.push(rest.join(""));
   return out;

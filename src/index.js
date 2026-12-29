@@ -18,6 +18,8 @@ const db = (env) => (ready ??= env.DB.batch([
   env.DB.prepare(`CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, status TEXT NOT NULL, scheduled_at INTEGER,
     body TEXT NOT NULL, more TEXT NOT NULL, label TEXT NOT NULL, images TEXT NOT NULL, error TEXT, post_uri TEXT,
     claimed_at INTEGER, posted_at INTEGER, created_at INTEGER NOT NULL)`),
+  // without this, the every-minute check reads every old post and slowly eats the free daily reads
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS posts_due ON posts (status, scheduled_at)"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS fails (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)"),
 ]).catch((e) => { ready = undefined; throw e; })).then(() => env.DB);
 
@@ -69,6 +71,7 @@ function clean(p) {
   const m = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.when) ? Date.parse(p.when + ":00+09:00") : NaN;
   const images = Array.isArray(p.images) ? p.images : [];
   if (images.length > 4) throw new Bad("画像は4枚までです");
+  if (s(p.body).length + s(p.more).length > 20_000) throw new Bad("文章が長すぎます");  // keeps counting cheap
   return {
     scheduled_at: Number.isNaN(m) ? null : m, body: s(p.body), more: s(p.more),
     label: LABELS.includes(p.label) ? p.label : "",
@@ -100,9 +103,12 @@ async function save(req, env) {
   let id = p.id;
   if (id) {
     // any edit replaces the approval; a post that is being sent or already out cannot be changed
+    // an approval counts only for exactly what is stored, so an old screen cannot undo a newer edit
+    const seen = p.approve === true;
     const r = await run(env, `UPDATE posts SET status=?, scheduled_at=?, body=?, more=?, label=?, images=?, error=NULL
-      WHERE id=? AND status IN ('draft','approved','failed')`, ...vals, String(id));
-    if (!r.meta.changes) throw new Bad("もう投稿が始まっているか、削除されています", 409);
+      WHERE id=? AND status IN ('draft','approved','failed')${seen ? " AND scheduled_at IS ? AND body=? AND more=? AND label=? AND images=?" : ""}`,
+      ...vals, String(id), ...(seen ? vals.slice(1) : []));
+    if (!r.meta.changes) throw new Bad(seen ? "内容が変わっています。画面を開き直して、確認してから承認してください" : "もう投稿が始まっているか、削除されています", 409);
   } else {
     id = crypto.randomUUID();
     await run(env, `INSERT INTO posts (status, scheduled_at, body, more, label, images, id, created_at)
@@ -174,8 +180,13 @@ export async function postDue(env, now = Date.now()) {
 /** Remove pictures no draft uses any more (a day old at least, so an open editor is not disturbed). */
 export async function cleanup(env, now = Date.now()) {
   const used = new Set((await all(env, "SELECT images FROM posts WHERE status<>'posted'")).flatMap((r) => JSON.parse(r.images).map((i) => i.key)));
-  const old = (await env.IMG.list({ prefix: "img:", limit: 1000 })).keys.map((k) => k.name)
-    .filter((k) => !used.has(k) && +k.split(":")[1] < now - DAY);
+  const old = [];
+  let cursor;
+  do {
+    const page = await env.IMG.list({ prefix: "img:", limit: 1000, cursor });
+    old.push(...page.keys.map((k) => k.name).filter((k) => !used.has(k) && +k.split(":")[1] < now - DAY));
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor && old.length < 40);
   for (const k of old.slice(0, 40)) await env.IMG.delete(k);
   return Math.min(old.length, 40);
 }
@@ -237,7 +248,7 @@ async function route(req, env) {
   if (at === "GET /api/image") {
     const key = url.searchParams.get("key") ?? "";
     const body = KEY.test(key) && (await env.IMG.get(key, "arrayBuffer"));
-    if (body) return new Response(body, { headers: { ...SAFE, "cache-control": "private, max-age=86400", "content-type": "image/jpeg" } });
+    if (body) return new Response(body, { headers: { ...SAFE, "content-type": "image/jpeg" } });
   }
   throw new Bad("見つかりません", 404);
 }

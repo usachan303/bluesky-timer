@@ -17,13 +17,14 @@ function d1() {
   return { prepare, batch: async (l) => l.map((x) => x.run()) };
 }
 const kv = () => ({ m: new Map(), async put(k, v) { this.m.set(k, v); }, async get(k) { return this.m.get(k) ?? null; }, async delete(k) { this.m.delete(k); },
-  async list() { return { keys: [...this.m.keys()].sort().map((name) => ({ name })) }; } });
+  async list({ cursor = 0 }) { const all = [...this.m.keys()].sort(), end = cursor + 2;  // two keys a page
+    return { keys: all.slice(cursor, end).map((name) => ({ name })), list_complete: end >= all.length, cursor: end }; } });
 
 function bluesky({ fail = {}, loginStatus = 200 } = {}) {
   const f = { records: [], urls: [], n: 0 };
   globalThis.fetch = async (url, o) => {
     f.urls.push(url);
-    if (url.endsWith("createSession")) return Response.json({ handle: "usa.bsky.social", did: "did:plc:x", accessJwt: "t",
+    if (url.endsWith("createSession")) return Response.json({ handle: "example.bsky.social", did: "did:plc:x", accessJwt: "t",
       didDoc: { service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example" }] } }, { status: loginStatus });
     if (url.endsWith("uploadBlob")) return Response.json({ blob: { size: o.body.byteLength } });
     const how = fail[++f.n];
@@ -52,7 +53,7 @@ const later = (min = 6) => mod.postDue(env, Date.now() + min * MIN);
 beforeEach(async () => {
   mod = await import("./src/index.js?" + Math.random());
   app = mod.default; cookie = ""; fake = bluesky();
-  env = { DB: d1(), IMG: kv(), BSKY_HANDLE: "@Usa.bsky.social", ADMIN_PASSWORD: PW, BSKY_APP_PASSWORD: "abcd-efgh-ijkl-mnop" };
+  env = { DB: d1(), IMG: kv(), BSKY_HANDLE: "@Example.bsky.social", ADMIN_PASSWORD: PW, BSKY_APP_PASSWORD: "abcd-efgh-ijkl-mnop" };
   const r = await login(PW);
   assert.equal(r.status, 200);
   assert.match(r.headers.get("set-cookie"), /^__Host-s=.*HttpOnly; Secure; SameSite=Strict$/);
@@ -65,7 +66,7 @@ test("nothing is visible or changeable without signing in", async () => {
   for (const c of ["", "__Host-s=9999999999999." + "0".repeat(64), good.replace(/=\d{13}/, "=9999999999999")]) {
     cookie = c;
     const page = await (await send("GET", "/")).text();
-    assert.ok(!page.includes("ひみつ") && !page.includes("usa.bsky") && page.includes("管理用パスワード"));
+    assert.ok(!page.includes("ひみつ") && !page.includes("example.bsky") && page.includes("管理用パスワード"));
     for (const [m, p] of [["GET", "/api/posts"], ["GET", "/api/image?key=" + key], ["POST", "/api/save"], ["POST", "/api/act"], ["POST", "/api/image"], ["POST", "/api/logout"], ["POST", "/api/check"], ["GET", "/x"]])
       assert.equal((await send(m, p, m === "POST" ? "{}" : undefined)).status, 401, p);
   }
@@ -154,6 +155,21 @@ test("cannot approve what is too long or in the past", async () => {
   }
 });
 
+test("an old screen cannot approve over a newer edit", async () => {
+  const when = at(5 * MIN), { id } = await (await post("/api/save", { when, body: "古い" })).json();
+  await post("/api/save", { id, when, body: "新しい" });
+  assert.equal((await post("/api/save", { id, when, body: "古い", approve: true })).status, 409);
+  assert.deepEqual([(await row(id)).status, (await row(id)).body], ["draft", "新しい"]);
+  assert.equal((await (await post("/api/save", { id, when, body: "新しい", approve: true })).json()).status, "approved");
+});
+
+test("a huge text is refused, and cleanup reaches every page", async () => {
+  assert.equal((await post("/api/save", { body: "a", more: "b".repeat(20_001) })).status, 400);
+  for (let i = 0; i < 7; i++) await send("POST", "/api/image", JPG);
+  await mod.cleanup(env, Date.now() + 2 * 86_400_000);
+  assert.equal(env.IMG.m.size, 0);
+});
+
 test("over an hour late is not posted", async () => {
   const id = await approved();
   await later(66);
@@ -199,7 +215,7 @@ test("image upload and cleanup", async () => {
 
 test("wrong account or a normal password is refused without leaking it", async () => {
   await assert.rejects(bs.login("other.bsky.social", "abcd-efgh-ijkl-mnop"), bs.Rejected);
-  await assert.rejects(bs.login("usa.bsky.social", "MyPassword1"), (e) => e instanceof bs.Rejected && !e.message.includes("MyPassword1"));
+  await assert.rejects(bs.login("example.bsky.social", "MyPassword1"), (e) => e instanceof bs.Rejected && !e.message.includes("MyPassword1"));
 });
 
 test("text rules", () => {
